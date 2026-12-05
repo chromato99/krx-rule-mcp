@@ -26,15 +26,15 @@ jobs:
       - name: Go vet
         run: go vet ./...
 
-      - name: Indexer and server smoke test
+      - name: Build and check a candidate index; reject it for serving
         run: |
           set -eu
           export KRX_RULE_DATA_DIR="$RUNNER_TEMP/krx-rule-data"
           export KRX_RULE_INDEX_DIR="$RUNNER_TEMP/krx-rule-index"
-          export RULE_MCP_AUTH_CONFIG_DIR="$RUNNER_TEMP/krx-rule-auth"
+
           mkdir -p "$KRX_RULE_DATA_DIR/ko/rules/sample-rule"
           mkdir -p "$KRX_RULE_INDEX_DIR"
-          mkdir -p "$RULE_MCP_AUTH_CONFIG_DIR"
+
           cat > "$KRX_RULE_DATA_DIR/ko/rules/sample-rule/index.md" <<'EOF'
           ---
           schema_version: 2
@@ -86,13 +86,7 @@ jobs:
             "release_hash": "674d7f47b98101626064e812202887b517f938997b8d7f4280d8a581daf990ac"
           }
           EOF
-          cat > "$RULE_MCP_AUTH_CONFIG_DIR/bearer-tokens.yaml" <<'EOF'
-          version: 1
-          tokens:
-            - id: ci
-              sha256: 948b8c2427cd29047839b8e4a27a08763f8befbafa86be5cce8e46217d75e58a
-              enabled: true
-          EOF
+
           go run ./cmd/krx-rule-index \
             --data-dir "$KRX_RULE_DATA_DIR" \
             --index-dir "$KRX_RULE_INDEX_DIR"
@@ -100,36 +94,18 @@ jobs:
             --data-dir "$KRX_RULE_DATA_DIR" \
             --index-dir "$KRX_RULE_INDEX_DIR" \
             --check
-          timeout 30s go run ./cmd/krx-rule-mcp \
-            --mode http \
-            --addr 127.0.0.1:18080 \
-            --auth-mode required \
-            --bearer-token-file "$RULE_MCP_AUTH_CONFIG_DIR/bearer-tokens.yaml" \
-            --data-dir "$KRX_RULE_DATA_DIR" \
-            --index-dir "$KRX_RULE_INDEX_DIR" &
-          pid=$!
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:18080/healthz &&
-              curl -fsS http://127.0.0.1:18080/readyz &&
-              curl -fsS -o /dev/null \
-                -H "Authorization: Bearer ci-token" \
-                -H "Content-Type: application/json" \
-                -H "Accept: application/json, text/event-stream" \
-                --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
-                http://127.0.0.1:18080/mcp &&
-              [ "$(curl -sS -o /dev/null -w '%{http_code}' \
-                -H "Content-Type: application/json" \
-                --data '{"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}' \
-                http://127.0.0.1:18080/mcp)" = "401" ]; then
-              kill "$pid"
-              wait "$pid" || true
-              exit 0
+          go build -o "$RUNNER_TEMP/krx-rule-mcp" ./cmd/krx-rule-mcp
+          for mode in stdio http; do
+            status=0
+            timeout --kill-after=5s 30s "$RUNNER_TEMP/krx-rule-mcp" \
+              --mode "$mode" --addr 127.0.0.1:0 --auth-mode disabled \
+              </dev/null >"$RUNNER_TEMP/candidate-$mode.log" 2>&1 || status=$?
+            if [ "$status" != 1 ]; then
+              echo "$mode: expected immediate startup rejection, got exit $status" >&2
+              exit 1
             fi
-            sleep 0.5
+            grep -F 'approved corpus release' "$RUNNER_TEMP/candidate-$mode.log"
           done
-          kill "$pid" || true
-          wait "$pid" || true
-          exit 1
 
       - name: Docker Compose config
         env:
@@ -153,17 +129,27 @@ jobs:
             -e KRX_VECTOR_SEARCH_ENABLED=true -e KRX_VECTOR_SEARCH_POLICY=required \
             krx-rule-mcp:ci --print-release-generation
 
-      - name: Bundled corpus MCP search and context smoke test
+      - name: Authenticated bundled corpus MCP search and context smoke test
         run: |
           set -eu
-          docker run --detach --rm --name krx-rule-bundled-smoke --read-only \
-            -p 127.0.0.1:18083:8080 -e RULE_MCP_AUTH_MODE=disabled krx-rule-mcp:ci
-          trap 'docker logs krx-rule-bundled-smoke; docker stop krx-rule-bundled-smoke' EXIT
+          token=$(openssl rand -hex 32)
+          digest=$(printf '%s' "$token" | sha256sum | cut -d ' ' -f1)
+          registry="$RUNNER_TEMP/bearer-tokens.yaml"
+          printf 'version: 1\ntokens:\n  - id: ci\n    sha256: %s\n    enabled: true\n' "$digest" > "$registry"
+          chmod 0444 "$registry"  # Only the digest is mounted; the nonroot server must be able to read it.
+          cid=$(docker run --detach --read-only -p 127.0.0.1::8080 \
+            -e RULE_MCP_AUTH_MODE=required -e RULE_MCP_BEARER_TOKEN_FILE=/run/ci-tokens.yaml \
+            --mount "type=bind,src=$registry,dst=/run/ci-tokens.yaml,readonly" krx-rule-mcp:ci)
+          trap 'docker logs "$cid"; docker rm -f "$cid" >/dev/null' EXIT
+          base="http://$(docker port "$cid" 8080/tcp)"
           for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:18083/readyz; then
-              break
-            fi
+            if curl --fail --silent "$base/readyz" >/dev/null; then break; fi
             sleep 1
           done
-          KRX_HTTP_SMOKE_ENDPOINT=http://127.0.0.1:18083/mcp KRX_HTTP_SMOKE_TOKEN=unused \
+          curl --fail --silent "$base/healthz"
+          curl --fail --silent "$base/readyz"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' "$base/mcp")
+          test "$status" = 401
+          KRX_HTTP_SMOKE_ENDPOINT="$base/mcp" KRX_HTTP_SMOKE_TOKEN="$token" \
             go test ./cmd/krx-rule-mcp -run '^TestHTTPMCPManualSmoke$' -count=1

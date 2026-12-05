@@ -18,7 +18,7 @@ The client endpoint is `http://127.0.0.1:8080/mcp`. Compose waits for the embedd
 
 ### Use separately generated data
 
-Build a matching corpus and full-vector index first. Set their existing host paths in `.env`, for example `KRX_RULE_DATA_DIR=/opt/krx-rule-data` and `KRX_RULE_INDEX_DIR=/opt/krx-rule-index`. Enable both read-only mounts with the override.
+Use the approved corpus for this server release and a full-vector index built from it. A consistent but older corpus/index pair is not sufficient: both stdio and HTTP refuse a different corpus release hash. The indexer and evaluator can still stage new candidates offline. Set the host paths in `.env`, for example `KRX_RULE_DATA_DIR=/opt/krx-rule-data` and `KRX_RULE_INDEX_DIR=/opt/krx-rule-index`. Enable both read-only mounts with the override.
 
 ```bash
 docker compose -f compose.yaml -f compose.external-data.yaml up -d
@@ -84,7 +84,7 @@ docker compose run --rm --no-deps krx-rule-mcp --print-release-generation
 
 Set `RULE_MCP_EXPECTED_RELEASE_GENERATION` to the printed `release_generation` and recreate the service. `/healthz` checks liveness. `/readyz` returns 503 for a generation mismatch or failed required-backend canary. Find release identity and backend metrics on the internal `/metrics` endpoint.
 
-When updating bundled data, commit `index/current` and its generation together. In the Dockerfile, update `CORPUS_REVISION` and `CORPUS_ARCHIVE_SHA256` with the matching producer commit and its archive checksum. The build verifies the archive and the complete index before packaging the selected generation. CI tests the bundled image, and the publish workflow builds amd64/arm64 images for `v*` tags or manual dispatch. [Dockerfile](../deploy/docker/Dockerfile) · [CI](../.github/workflows/ci.yml) · [Image publication](../.github/workflows/publish-image.yml)
+When promoting a new corpus, update `index/current`, its generation and `approvedCorpusRelease` in `cmd/krx-rule-mcp/corpus_release.go` together. In the Dockerfile, update `CORPUS_REVISION` and `CORPUS_ARCHIVE_SHA256` with the matching producer commit and archive checksum. The build verifies the archive and complete index. Before publishing, the workflow compares the checked image’s corpus release hash with the producer’s `main` manifest. An existing server does not poll KRX or change its data in place: deploy the new server and its matching data together. [Dockerfile](../deploy/docker/Dockerfile) · [CI](../.github/workflows/ci.yml) · [Image publication](../.github/workflows/publish-image.yml)
 
 ## Kubernetes
 

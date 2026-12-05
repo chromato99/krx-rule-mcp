@@ -38,7 +38,7 @@ claude mcp list
 
 > KRX MCP로 「저PBR기업 선정 등에 관한 지침」의 선정 기준을 찾아 주세요. `search_rules`가 반환한 `chunk_id`를 `get_context`로 읽고, 적용 조건과 예외를 규정명·조문·출처 링크와 함께 알려 주세요.
 
-서버는 수집 시점의 자료를 제공합니다. 호출 모델은 검색된 조문을 읽고 적용 시장·주체·시행일을 확인합니다. 현행 규정이나 법적 효력이 중요한 답변은 `source_url`에서 시행 중인 한국어 원문을 대조하세요. [클라이언트 안내](docs/llm-client.md)
+서버는 해당 릴리스에서 검증한 최신 수집본 한 개만 제공합니다. 과거 판본을 조회하거나 특정 날짜의 규정을 복원하지 않습니다. 최신 공표본이 아직 시행 전일 수 있고, 영문 번역은 한국어보다 늦을 수 있습니다. 오늘 적용되는 규정을 확인하려면 `source_url`에서 시행일과 한국어 원문을 대조하세요. [클라이언트 안내](docs/llm-client.md)
 
 ## 사용할 수 있는 도구
 
@@ -66,7 +66,7 @@ go run ./cmd/krx-rule-mcp --index-dir ./index
 
 | 하려는 일 | 안내 |
 | --- | --- |
-| 자체 HTTP·Compose·Kubernetes 배포, 외부 데이터로 교체 | [배포](docs/deployment.md) · [인증과 토큰 교체](docs/security.md) |
+| 자체 HTTP·Compose·Kubernetes 배포, 검증된 데이터와 인덱스 마운트 | [배포](docs/deployment.md) · [인증과 토큰 교체](docs/security.md) |
 | 규정 수집물 검증, 인덱스 생성, 임베딩 모델 변경 | [데이터 형식](docs/data-format.md) · [인덱스 생성](docs/deployment.md#manual-index-jobs) · [임베딩 설정](docs/search.md#embedding-profile) |
 | 검색 순위 이해, 용어 추가, 코드 위치 확인 | [검색 방식](docs/search.md) · [도메인 사전](docs/domain-lexicon.md) · [아키텍처](docs/architecture.md) |
 | 검색 품질 측정, 호출 모델의 답변 평가 | [평가 기준과 실행 명령](docs/rag-quality-contract.md) |

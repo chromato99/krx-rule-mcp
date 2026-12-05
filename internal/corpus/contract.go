@@ -379,27 +379,27 @@ func decodeSourceRequestDescriptor(data []byte, documentID string) (model.Source
 		if _, ok := allowed[key]; !ok {
 			return model.SourceRequestDescriptor{}, fmt.Errorf("unknown field %q", key)
 		}
-		var value string
-		if err := json.Unmarshal(encoded, &value); err != nil {
+		var text *string // A JSON null must not decode as an empty string.
+		if err := json.Unmarshal(encoded, &text); err != nil || text == nil {
 			return model.SourceRequestDescriptor{}, fmt.Errorf("field %q must be a string", key)
 		}
-		value = strings.TrimSpace(value)
-		if len(value) > 4096 || strings.ContainsAny(value, "\x00\r\n") {
+		value := strings.TrimSpace(*text)
+		if utf8.RuneCountInString(value) > 4096 || strings.ContainsAny(value, "\x00\r\n") {
 			return model.SourceRequestDescriptor{}, fmt.Errorf("field %q contains an invalid value", key)
 		}
 		values[key] = value
 	}
-	// Older descriptors have no independently observed edition. When the
-	// producer supplies a pair, bind it to this book before allowing replay.
 	listed, hasListed := values["listed_statehistoryid"]
 	selector, hasSelector := values["oldyn"]
-	if hasListed || hasSelector {
-		if values["endpoint"] != "/out/regulation/regulationViewPop.do" || values["bookid"] != documentID || listed == "" || listed != values["statehistoryid"] {
+	if values["endpoint"] == "/out/regulation/regulationViewPop.do" {
+		if values["bookid"] != documentID || listed == "" || listed != values["statehistoryid"] {
 			return model.SourceRequestDescriptor{}, fmt.Errorf("rule listing and response revision must match for book %q", documentID)
 		}
 		if hasSelector && selector != "N" {
 			return model.SourceRequestDescriptor{}, fmt.Errorf("unexpected scheduled rule view selector %q", selector)
 		}
+	} else if hasListed || hasSelector {
+		return model.SourceRequestDescriptor{}, fmt.Errorf("rule edition metadata requires a rule endpoint")
 	}
 	descriptor := model.SourceRequestDescriptor{
 		Endpoint:          values["endpoint"],

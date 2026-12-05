@@ -129,7 +129,7 @@ func TestLoadRejectsEmptyBodyWithoutCompleteAttachmentFallbackContract(t *testin
 
 func TestLoadValidatesAndPopulatesSanitizedSourceProvenance(t *testing.T) {
 	root := t.TempDir()
-	doc := contractDocument("source", "Source Rule")
+	doc := contractDocument("12345", "Source Rule")
 	doc.SchemaVersion = IndexSourceSchemaVersion
 	source := "<html><body>official rule content</body></html>\n"
 	sourceHash := model.HashText(source)
@@ -139,11 +139,12 @@ func TestLoadValidatesAndPopulatesSanitizedSourceProvenance(t *testing.T) {
 	doc.SourceRequestPath = requestPath
 	writeFile(t, filepath.Join(root, contentPath), source)
 	requestJSON, err := json.Marshal(map[string]string{
-		"endpoint":            "/out/regulation/regulationViewPop.do",
-		"bookid":              "12345",
-		"noformyn":            "N",
-		"statehistoryid":      "67890",
-		"source_content_hash": sourceHash,
+		"endpoint":              "/out/regulation/regulationViewPop.do",
+		"bookid":                "12345",
+		"noformyn":              "N",
+		"statehistoryid":        "67890",
+		"listed_statehistoryid": "67890",
+		"source_content_hash":   sourceHash,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -178,9 +179,17 @@ func TestLoadChecksPairedRuleEdition(t *testing.T) {
 		valid  bool
 	}{
 		{"default view", map[string]string{"listed_statehistoryid": "456"}, true},
+		{"legacy response only", nil, false},
+		{"no edition evidence", map[string]string{"statehistoryid": ""}, false},
+		{"date without edition pair", map[string]string{"catalog_startdt": "9999-12-31"}, false},
+		{"different book without edition pair", map[string]string{"bookid": "999", "catalog_startdt": "9999-12-31"}, false},
 		{"scheduled view", map[string]string{"listed_statehistoryid": "456", "oldyn": "N"}, true},
 		{"date observations", map[string]string{"listed_statehistoryid": "456", "catalog_promuldt": "2026-12-02", "catalog_startdt": "9999-12-31", "detail_date_header": "[일부개정 2026. 12. 2 규정 제2522호 <시행일 : 시행예정>]"}, true},
 		{"unsafe date observation", map[string]string{"listed_statehistoryid": "456", "detail_date_header": "bad\nheader"}, false},
+		{"4096 mixed code points", map[string]string{"listed_statehistoryid": "456", "detail_date_header": strings.Repeat("가A😀e\u0301", 819) + "끝"}, true},
+		{"4097 mixed code points", map[string]string{"listed_statehistoryid": "456", "detail_date_header": strings.Repeat("가A😀e\u0301", 819) + "끝남"}, false},
+		{"4096 ASCII", map[string]string{"listed_statehistoryid": "456", "detail_date_header": strings.Repeat("A", 4096)}, true},
+		{"4097 ASCII", map[string]string{"listed_statehistoryid": "456", "detail_date_header": strings.Repeat("A", 4097)}, false},
 		{"wrong book", map[string]string{"listed_statehistoryid": "456", "bookid": "999"}, false},
 		{"wrong edition", map[string]string{"listed_statehistoryid": "455"}, false},
 		{"missing observed edition", map[string]string{"listed_statehistoryid": "456", "statehistoryid": ""}, false},
@@ -211,6 +220,48 @@ func TestLoadChecksPairedRuleEdition(t *testing.T) {
 			}
 			if tc.valid && loaded.Documents[0].SourceRequest.OldYN != tc.fields["oldyn"] {
 				t.Fatalf("replay selector = %q, want %q", loaded.Documents[0].SourceRequest.OldYN, tc.fields["oldyn"])
+			}
+		})
+	}
+}
+
+func TestSourceRequestFieldTypes(t *testing.T) {
+	for _, tc := range []struct {
+		name, field string
+		value       any
+		invalid     bool
+	}{
+		{"omitted observation", "", nil, false},
+		{"empty observation", "catalog_startdt", "", false},
+		{"date observation", "catalog_startdt", "9999-12-31", false},
+		{"literal null string", "catalog_startdt", "null", false},
+		{"null observation", "catalog_startdt", nil, true},
+		{"null required field", "bookid", nil, true},
+		{"number", "catalog_startdt", 0, true},
+		{"boolean", "catalog_startdt", false, true},
+		{"array", "catalog_startdt", []string{}, true},
+		{"object", "catalog_startdt", map[string]string{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := map[string]any{
+				"endpoint": "/out/regulation/regulationViewPop.do", "bookid": "123", "noformyn": "N",
+				"listed_statehistoryid": "456", "statehistoryid": "456", "source_content_hash": model.HashText("official"),
+			}
+			if tc.field != "" {
+				fields[tc.field] = tc.value
+			}
+			data, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = decodeSourceRequestDescriptor(data, "123")
+			if tc.invalid {
+				want := `field "` + tc.field + `" must be a string`
+				if err == nil || err.Error() != want {
+					t.Fatalf("got %v, want %q", err, want)
+				}
+			} else if err != nil {
+				t.Fatal(err)
 			}
 		})
 	}
