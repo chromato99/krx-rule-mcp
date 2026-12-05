@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -11,18 +10,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/chromato99/krx-rule-mcp/internal/corpus"
 	searchindex "github.com/chromato99/krx-rule-mcp/internal/index"
 	mcpserver "github.com/chromato99/krx-rule-mcp/internal/mcp"
-	"github.com/chromato99/krx-rule-mcp/internal/model"
 	"github.com/chromato99/krx-rule-mcp/internal/security"
-	"gopkg.in/yaml.v3"
 )
 
 func TestStatelessHTTPContractChainWithPublishedGeneration(t *testing.T) {
-	dataRoot, indexDir := writeHTTPContractRelease(t)
+	const dataRoot = "testdata/candidate-corpus"
+	indexDir := publishHTTPContractIndex(t, dataRoot)
 	repo, err := searchindex.LoadRepositoryGeneration(dataRoot, indexDir, searchindex.RepositoryLoadOptions{})
 	if err != nil {
 		t.Fatalf("load published repository generation: %v", err)
@@ -264,97 +260,8 @@ func containsHTTPContractHeading(path []string, want string) bool {
 	return false
 }
 
-func writeHTTPContractRelease(t *testing.T) (string, string) {
+func publishHTTPContractIndex(t *testing.T, dataRoot string) string {
 	t.Helper()
-	dataRoot := t.TempDir()
-	searchable := true
-	body := "# 파생상품시장 업무규정\n\n## 제5조(청산 의무)\n\n① 회원은 거래소에 증거금을 납부하고 청산 의무를 이행하여야 한다.\n\n② 제7조에 따른 절차는 별도로 정한다."
-	doc := model.Document{
-		SchemaVersion:      corpus.IndexSourceSchemaVersion,
-		ID:                 "integration-rule",
-		Title:              "파생상품시장 업무규정",
-		SourceURL:          "https://example.test/out/regulation/regulationViewPop.do",
-		CollectedAt:        time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC),
-		BodyHash:           model.HashText(body),
-		ConversionStatus:   "converted",
-		PreservationStatus: "preserved",
-		Searchable:         &searchable,
-		QualityStatus:      "ok",
-		Language:           model.LanguageKorean,
-		DocumentType:       model.DocumentTypeRule,
-		Body:               body,
-	}
-
-	relativePath := filepath.ToSlash(filepath.Join("ko", "rules", "integration-rule", "index.md"))
-	documentPath := filepath.Join(dataRoot, filepath.FromSlash(relativePath))
-	if err := os.MkdirAll(filepath.Dir(documentPath), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	metadata := doc
-	metadata.Body = ""
-	var markdown bytes.Buffer
-	markdown.WriteString("---\n")
-	encoder := yaml.NewEncoder(&markdown)
-	encoder.SetIndent(2)
-	if err := encoder.Encode(metadata); err != nil {
-		t.Fatal(err)
-	}
-	if err := encoder.Close(); err != nil {
-		t.Fatal(err)
-	}
-	markdown.WriteString("---\n\n")
-	markdown.WriteString(body)
-	markdown.WriteByte('\n')
-	if err := os.WriteFile(documentPath, markdown.Bytes(), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	indexSourceHash, err := corpus.IndexSourceHash([]model.Document{doc}, map[string]string{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	metadataJSON, err := json.Marshal(metadata)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var manifestDocument map[string]any
-	if err := json.Unmarshal(metadataJSON, &manifestDocument); err != nil {
-		t.Fatal(err)
-	}
-	manifestDocument["path"] = relativePath
-	manifest := map[string]any{
-		"schema_version":    corpus.IndexSourceSchemaVersion,
-		"version":           "http-contract-test",
-		"generated_at":      "2026-07-01T00:00:00Z",
-		"source":            "http-contract-test",
-		"documents":         []any{manifestDocument},
-		"attachment_log":    []any{},
-		"index_source_hash": indexSourceHash,
-		"release_profile": map[string]any{
-			"version":             1,
-			"default":             "strict",
-			"allowed_failure_ids": []any{},
-		},
-	}
-	releaseProjection := make(map[string]any, len(manifest)-1)
-	for key, value := range manifest {
-		if key != "generated_at" {
-			releaseProjection[key] = value
-		}
-	}
-	canonicalRelease, err := json.Marshal(releaseProjection)
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest["release_hash"] = model.HashBytes(canonicalRelease)
-	manifestJSON, err := json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dataRoot, "manifest.json"), append(manifestJSON, '\n'), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	snapshot, _, err := searchindex.BuildReleaseSnapshot(dataRoot)
 	if err != nil {
 		t.Fatalf("build release snapshot: %v", err)
@@ -371,5 +278,5 @@ func writeHTTPContractRelease(t *testing.T) (string, string) {
 	if err := lock.Close(); err != nil {
 		t.Fatal(err)
 	}
-	return dataRoot, indexDir
+	return indexDir
 }
