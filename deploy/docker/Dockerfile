@@ -19,8 +19,8 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldfl
 # Pin the corpus that matches index/current; verify before including either.
 # This stage runs natively even when cross-compiling the server for arm64.
 FROM go-source AS bundled-data
-ARG CORPUS_REVISION=4f3a111f7184737f6e959b50af62f9cc87db412f
-ARG CORPUS_ARCHIVE_SHA256=b7911976a022d592ec9b2d384a4283aad71c86afc74c53729f1c730b13e9368a
+ARG CORPUS_REVISION=5a911231bcfa07123521031777911a5b70771124
+ARG CORPUS_ARCHIVE_SHA256=58635c33128e07ab03554080f81a5aa02335bde7351d926329b0dda4dba0f765
 ADD --checksum=sha256:${CORPUS_ARCHIVE_SHA256} https://codeload.github.com/chromato99/krx-rule-markdown/tar.gz/${CORPUS_REVISION} /tmp/corpus.tar.gz
 COPY index ./index
 RUN mkdir -p /bundle/index/generations \

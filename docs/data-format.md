@@ -21,6 +21,10 @@ The release includes annexes, forms and notice attachments. The producer's clean
 - **Conversion and quality.** An attachment records conversion (`pending`, `converted`, `failed`), preservation, quality and searchability separately. A failed conversion or failed quality check requires `searchable: false`. To include a failed attachment in a strict release, preserve the original, mark it `preservation_status: preserved` and list its ID in the manifest's `release_profile.allowed_failure_ids`. Public responses attach any `quality_notice` to the affected source.
 - **Provenance.** When present, `source_content_path`, `source_content_hash` and `source_request_path` form a set. The loader validates the saved content and request descriptor. The public `official_source` exposes the source page, POST endpoint, permitted document identifiers and content hash. [Public source policy](legal-notice.md)
 
+For a rule with edition metadata, the loader checks that `bookid` is the document ID and the listed revision (`listed_statehistoryid`) matches the revision the producer found in the response (`statehistoryid`). The listing field is not a POST parameter. If the accepted source was the portal’s scheduled edition, `official_source.parameters` includes `oldyn=N`; omitting it can reopen a different edition. Legacy descriptors without the pair remain readable.
+
+The producer also preserves `catalog_promuldt`, `catalog_startdt`, and `detail_date_header` as source observations. The loader validates these as bounded strings but does not use them as POST parameters or derive dates from them. English document dates describe the linked Korean edition, not necessarily the latest amendment printed in the English PDF.
+
 The [Go data types](../internal/model/model.go) list the fields, and the [producer/consumer test fixture](../internal/corpus/testdata/corpus_contract_v2.json) contains example records and their canonical hashes.
 
 ## HWP formula blocks

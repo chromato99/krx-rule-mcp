@@ -302,7 +302,7 @@ func loadSourceProvenance(root, bundle string, doc *model.Document) error {
 	if err != nil {
 		return fmt.Errorf("read source_request_path: %w", err)
 	}
-	requestDescriptor, err := decodeSourceRequestDescriptor(requestJSON)
+	requestDescriptor, err := decodeSourceRequestDescriptor(requestJSON, doc.ID)
 	if err != nil {
 		return fmt.Errorf("invalid source request descriptor: %w", err)
 	}
@@ -345,7 +345,7 @@ func readFileBounded(path string, maxBytes int64) ([]byte, error) {
 	return data, nil
 }
 
-func decodeSourceRequestDescriptor(data []byte) (model.SourceRequestDescriptor, error) {
+func decodeSourceRequestDescriptor(data []byte, documentID string) (model.SourceRequestDescriptor, error) {
 	if !utf8.Valid(data) {
 		return model.SourceRequestDescriptor{}, fmt.Errorf("request JSON is not valid UTF-8")
 	}
@@ -361,13 +361,18 @@ func decodeSourceRequestDescriptor(data []byte) (model.SourceRequestDescriptor, 
 		return model.SourceRequestDescriptor{}, fmt.Errorf("request descriptor must be a JSON object")
 	}
 	allowed := map[string]struct{}{
-		"endpoint":            {},
-		"bookid":              {},
-		"noformyn":            {},
-		"statehistoryid":      {},
-		"BBSID":               {},
-		"Menuid":              {},
-		"source_content_hash": {},
+		"endpoint":              {},
+		"bookid":                {},
+		"noformyn":              {},
+		"statehistoryid":        {},
+		"listed_statehistoryid": {},
+		"catalog_promuldt":      {},
+		"catalog_startdt":       {},
+		"detail_date_header":    {},
+		"oldyn":                 {},
+		"BBSID":                 {},
+		"Menuid":                {},
+		"source_content_hash":   {},
 	}
 	values := make(map[string]string, len(raw))
 	for key, encoded := range raw {
@@ -384,10 +389,23 @@ func decodeSourceRequestDescriptor(data []byte) (model.SourceRequestDescriptor, 
 		}
 		values[key] = value
 	}
+	// Older descriptors have no independently observed edition. When the
+	// producer supplies a pair, bind it to this book before allowing replay.
+	listed, hasListed := values["listed_statehistoryid"]
+	selector, hasSelector := values["oldyn"]
+	if hasListed || hasSelector {
+		if values["endpoint"] != "/out/regulation/regulationViewPop.do" || values["bookid"] != documentID || listed == "" || listed != values["statehistoryid"] {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("rule listing and response revision must match for book %q", documentID)
+		}
+		if hasSelector && selector != "N" {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("unexpected scheduled rule view selector %q", selector)
+		}
+	}
 	descriptor := model.SourceRequestDescriptor{
 		Endpoint:          values["endpoint"],
 		BookID:            values["bookid"],
 		NoFormYN:          values["noformyn"],
+		OldYN:             selector,
 		StateHistoryID:    values["statehistoryid"],
 		BBSID:             values["BBSID"],
 		MenuID:            values["Menuid"],

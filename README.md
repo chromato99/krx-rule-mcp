@@ -62,7 +62,7 @@ go run ./cmd/krx-rule-index --index-dir ./index --check
 go run ./cmd/krx-rule-mcp --index-dir ./index
 ```
 
-기본 인덱스에 맞는 규정 데이터는 [수집 저장소의 고정 커밋](https://github.com/chromato99/krx-rule-markdown/tree/4f3a111f7184737f6e959b50af62f9cc87db412f)에 있습니다. 다른 데이터를 쓰거나 배포 방식을 선택할 때는 아래 안내를 참고하세요.
+기본 인덱스는 [2026년 12월 4일 수집본](https://github.com/chromato99/krx-rule-markdown/tree/5a911231bcfa07123521031777911a5b70771124)과 일치합니다. 시행 예정본도 포함하므로 특정 날짜에 적용되는 규정을 찾을 때는 [수록 범위와 원문 대조 시 주의점](docs/llm-client.md#2026-12-04-수집본의-범위)을 확인하세요.
 
 | 하려는 일 | 안내 |
 | --- | --- |

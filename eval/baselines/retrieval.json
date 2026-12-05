@@ -1,26 +1,26 @@
 {
   "schema_version": 2,
   "evaluator_version": "rag-retrieval-evaluator-v4",
-  "reference": "Maintained retrieval floors after the 2026-10-28 corpus refresh. All 210 queries and input filters are preserved; 12 cases whose source documents are absent from the current corpus are unavailable-source cases. One newly unavailable English source reduces its eligible and required-hit counts equally. The prior allowed miss counts are unchanged. See the index refresh PR for source mappings and before/after evidence.",
-  "case_set_sha256": "28eeae2d54bfea2214c2abf459ef5cd46c7b109ec27f146ceb4da663f221b0bc",
-  "fixture_sha256": "efeae137b1ecde0305136a68aeeec784f5f6315b42e4117741b007f72a4711fe",
-  "corpus_release_hash": "89db4defcbaf60c61566997dc709d1984e94f178b735bad659a47ff3fa1b0fbe",
-  "index_generation": "7d9c7144c732140240246eebf933db56256c09080922bc1801d8c938cbff3abe",
-  "embedding_artifact_digest": "7a9062ddbef638d952249f167de3d103d761dc5fc8e8447ce3d5c3d588c1c6bf",
+  "reference": "2026-12-04 corpus refresh. All 210 queries and filters are unchanged. The English clearing-rule target follows its replacement Korean source ID; the linked English PDF and body are unchanged. Nine cases have no source matching their filters. The prior per-language miss allowances are preserved.",
+  "case_set_sha256": "e8c415cb5199fe51f25a6f1a7930dcde9d11045310915dd2b97f52ee7cf2c8bf",
+  "fixture_sha256": "f205c740e8678314b540f4beb07ca49e69cee6871c7ca4cfc6fef6aff61d5979",
+  "corpus_release_hash": "cf66ec7e4c10eefc3127960dd8e85cf68ffca8aaad86309c35660efb608d6282",
+  "index_generation": "b391fa614e6db996101571635dcfb242fbaeedd44e8812e843cd2cadf1b67d4c",
+  "embedding_artifact_digest": "10a3b88aa50c32cc7a8e0c62daf8106bfa9f0c8884850d825c33a8be60b68963",
   "lexicon_digest": "53f5251b2a185ac28c131f7bf55a02f994abdf6b88146ad6a5796d5fc8b09dfd",
   "retrieval_candidate_limit": 120,
   "languages": {
     "en": {
-      "document_eligible": 21,
-      "document_hit_at_5": 21,
-      "evidence_eligible": 21,
-      "evidence_bundle_hit_at_5": 21
+      "document_eligible": 25,
+      "document_hit_at_5": 25,
+      "evidence_eligible": 25,
+      "evidence_bundle_hit_at_5": 25
     },
     "ko": {
-      "document_eligible": 115,
-      "document_hit_at_5": 114,
-      "evidence_eligible": 107,
-      "evidence_bundle_hit_at_5": 105
+      "document_eligible": 114,
+      "document_hit_at_5": 113,
+      "evidence_eligible": 106,
+      "evidence_bundle_hit_at_5": 104
     },
     "unspecified": {
       "document_eligible": 2,

@@ -1597,8 +1597,11 @@ func normalizeFilterLanguage(value string) (string, bool) {
 }
 
 func dateInRange(value, from, to string) bool {
-	if value == "" || (from == "" && to == "") {
+	if from == "" && to == "" {
 		return true
+	}
+	if value == "" {
+		return false
 	}
 	if from != "" && value < from {
 		return false

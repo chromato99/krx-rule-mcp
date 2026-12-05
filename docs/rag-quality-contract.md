@@ -14,9 +14,9 @@ go run ./cmd/krx-rule-eval \
   --output eval/results/retrieval.json
 ```
 
-The [fixture](../eval/fixtures/retrieval.json) contains 210 maintained cases in [schema v2](../eval/schema/retrieval.schema.json). The [baseline](../eval/baselines/retrieval.json) records per-language floors, eligible counts and artifact identities. Twelve cases are marked `unavailable-source` because the requested source is absent from this corpus snapshot.
+The [fixture](../eval/fixtures/retrieval.json) contains 210 maintained cases in [schema v2](../eval/schema/retrieval.schema.json). The [baseline](../eval/baselines/retrieval.json) records per-language floors, eligible counts and artifact identities. Nine cases are marked `unavailable-source`: no source in this snapshot satisfies the original request and its filters. This includes the derivatives rule requested specifically for July 6, 2026.
 
-**Known English limitation.** For generation `7d9c7144…`, English document Hit@5 was 21/21 and evidence bundle Hit@5 was 20/21. In `audit-d-english-margin-repurpose`, the right document ranked first but its returned passages omitted §139. The release accepted this miss. The 21/21 evidence floor remains in force, so the full-vector gate reported a failure. [Index release evaluation](https://github.com/chromato99/krx-rule-mcp/pull/10)
+**December 4 snapshot (`b391fa61…`).** The full-vector gate passed: document Hit@5 was 141/141 and evidence bundle Hit@5 was 132/133. The Korean dispute-record-retention case returned the right document but not the required passage. All 25 eligible English cases returned their evidence, including the §139 case missed by an [earlier generation](https://github.com/chromato99/krx-rule-mcp/pull/10). The per-language miss allowances are unchanged.
 
 ## What the gate checks
 

@@ -171,6 +171,51 @@ func TestLoadValidatesAndPopulatesSanitizedSourceProvenance(t *testing.T) {
 	}
 }
 
+func TestLoadChecksPairedRuleEdition(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		fields map[string]string
+		valid  bool
+	}{
+		{"default view", map[string]string{"listed_statehistoryid": "456"}, true},
+		{"scheduled view", map[string]string{"listed_statehistoryid": "456", "oldyn": "N"}, true},
+		{"date observations", map[string]string{"listed_statehistoryid": "456", "catalog_promuldt": "2026-12-02", "catalog_startdt": "9999-12-31", "detail_date_header": "[일부개정 2026. 12. 2 규정 제2522호 <시행일 : 시행예정>]"}, true},
+		{"unsafe date observation", map[string]string{"listed_statehistoryid": "456", "detail_date_header": "bad\nheader"}, false},
+		{"wrong book", map[string]string{"listed_statehistoryid": "456", "bookid": "999"}, false},
+		{"wrong edition", map[string]string{"listed_statehistoryid": "455"}, false},
+		{"missing observed edition", map[string]string{"listed_statehistoryid": "456", "statehistoryid": ""}, false},
+		{"empty listed edition", map[string]string{"listed_statehistoryid": ""}, false},
+		{"selector without listed edition", map[string]string{"oldyn": "N"}, false},
+		{"invalid selector", map[string]string{"listed_statehistoryid": "456", "oldyn": "Y"}, false},
+		{"empty selector", map[string]string{"listed_statehistoryid": "456", "oldyn": ""}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			doc := contractDocument("123", "Edition Rule")
+			doc.SourceContentPath, doc.SourceRequestPath = sourceProvenancePaths(doc)
+			doc.SourceContentHash = model.HashText("official")
+			fields := map[string]string{"endpoint": "/out/regulation/regulationViewPop.do", "bookid": doc.ID, "noformyn": "N", "statehistoryid": "456", "source_content_hash": doc.SourceContentHash}
+			for k, v := range tc.fields {
+				fields[k] = v
+			}
+			data, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, doc.SourceContentPath), "official")
+			writeFile(t, filepath.Join(root, doc.SourceRequestPath), string(data))
+			writeContractMarkdown(t, root, doc)
+			loaded, err := Load(root)
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%t: Load error = %v", tc.valid, err)
+			}
+			if tc.valid && loaded.Documents[0].SourceRequest.OldYN != tc.fields["oldyn"] {
+				t.Fatalf("replay selector = %q, want %q", loaded.Documents[0].SourceRequest.OldYN, tc.fields["oldyn"])
+			}
+		})
+	}
+}
+
 func TestLoadRejectsUnsafeOrMalformedSourceRequestDescriptors(t *testing.T) {
 	tests := []struct {
 		name    string

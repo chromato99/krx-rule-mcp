@@ -1,6 +1,6 @@
 # Deployment
 
-Use Docker Compose to serve the bundled rules over HTTP, or run the Go binary against a matching corpus and index. Starting with v2.1.0, the server image includes the corpus and index. The checked-in snapshot contains 121 documents from corpus commit `4f3a111` and 48,139 vectors from generation `7d9c7144…`. The data stays fixed for the life of the image. TEI loads the embedding model weights separately.
+Use Docker Compose to serve the bundled rules over HTTP, or run the Go binary against a matching corpus and index. Starting with v2.1.0, the server image includes the corpus and index. The checked-in snapshot contains 126 documents and 606 attachments from corpus commit `5a91123`, with 52,728 vectors from generation `b391fa61…`. The data stays fixed for the life of the image. TEI loads the embedding model weights separately.
 
 ## Docker Compose
 
@@ -39,7 +39,7 @@ The example uses `dragonkue/bge-reranker-v2-m3-ko` with a pinned revision, F16, 
 
 ## Manual index jobs
 
-Run the following from `krx-rule-mcp/`. For the checked-in index, use the producer's [pinned corpus](https://github.com/chromato99/krx-rule-markdown/tree/4f3a111f7184737f6e959b50af62f9cc87db412f). To collect newer rules, follow the producer's commands for sync, conversion, cleanup and release validation. [Corpus generation](https://github.com/chromato99/krx-rule-markdown#corpus-생성)
+Run the following from `krx-rule-mcp/`. For the checked-in index, use the producer's [pinned corpus](https://github.com/chromato99/krx-rule-markdown/tree/5a911231bcfa07123521031777911a5b70771124). To collect newer rules, follow the producer's commands for sync, conversion, cleanup and release validation. [Corpus generation](https://github.com/chromato99/krx-rule-markdown#corpus-생성)
 
 ```bash
 export KRX_RULE_DATA_DIR=../krx-rule-markdown/data

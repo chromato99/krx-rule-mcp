@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "generation_id": "b391fa614e6db996101571635dcfb242fbaeedd44e8812e843cd2cadf1b67d4c",
+  "created_at": "2026-12-05T04:51:47.491163049Z",
+  "corpus_release_hash": "cf66ec7e4c10eefc3127960dd8e85cf68ffca8aaad86309c35660efb608d6282",
+  "index_source_hash": "ccc3247262c17297bb72ea93da93d30ccc75bd5f7752d2a4f5f5f1194fa1c165",
+  "index_build_hash": "5e81299fb7d8e8bff04e63cf4f6bb03a3dee9e3b4516e9a6efd85f3d07b2e75f",
+  "bm25": {
+    "file": "bm25.krxidx",
+    "sha256": "746535fb7b6d2d758b9072f68c3818b0801c10781655747f5d6f0510a3e2412f",
+    "size": 11143947
+  },
+  "vector": {
+    "artifact": {
+      "file": "vectors.krxvec",
+      "sha256": "10a3b88aa50c32cc7a8e0c62daf8106bfa9f0c8884850d825c33a8be60b68963",
+      "size": 73099929
+    },
+    "metadata": {
+      "file": "vectors.krxvec.meta.json",
+      "sha256": "0a675fdd3a61cb3e29bab87f54c85309ee378b672041200e741f3df57c101c50",
+      "size": 927
+    },
+    "scope": "full",
+    "model": "intfloat/multilingual-e5-small",
+    "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+    "input_format": "text-v1",
+    "vectors": 52728
+  }
+}

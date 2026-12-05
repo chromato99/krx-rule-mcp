@@ -1420,6 +1420,7 @@ func officialSourceDTO(doc model.Document) *OfficialSourceDTO {
 	for key, value := range map[string]string{
 		"bookid":         request.BookID,
 		"noformyn":       request.NoFormYN,
+		"oldyn":          request.OldYN,
 		"statehistoryid": request.StateHistoryID,
 		"BBSID":          request.BBSID,
 		"Menuid":         request.MenuID,
