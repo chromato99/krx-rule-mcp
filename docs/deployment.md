@@ -1,6 +1,6 @@
 # Deployment
 
-Use Docker Compose to serve the bundled rules over HTTP, or run the Go binary against a matching corpus and index. Starting with v2.1.0, the server image includes the corpus and index. The checked-in snapshot contains 121 documents from corpus commit `4f3a111` and 48,139 vectors from generation `7d9c7144…`. The data stays fixed for the life of the image. TEI loads the embedding model weights separately.
+Use Docker Compose to serve the bundled rules over HTTP, or run the Go binary against a matching corpus and index. Starting with v2.1.0, the server image includes the corpus and index. The checked-in snapshot contains 126 documents and 606 attachments from corpus commit `5a91123`, with 52,728 vectors from generation `b391fa61…`. The data stays fixed for the life of the image. TEI loads the embedding model weights separately.
 
 ## Docker Compose
 
@@ -18,7 +18,7 @@ The client endpoint is `http://127.0.0.1:8080/mcp`. Compose waits for the embedd
 
 ### Use separately generated data
 
-Build a matching corpus and full-vector index first. Set their existing host paths in `.env`, for example `KRX_RULE_DATA_DIR=/opt/krx-rule-data` and `KRX_RULE_INDEX_DIR=/opt/krx-rule-index`. Enable both read-only mounts with the override.
+Choose a [valid corpus](data-format.md#what-the-loader-verifies) and a full-vector index built from it. The corpus can be older or newer than the image's snapshot; the two do not need the same release hash. Set the host paths in `.env`, for example `KRX_RULE_DATA_DIR=/opt/krx-rule-data` and `KRX_RULE_INDEX_DIR=/opt/krx-rule-index`. Enable both read-only mounts with the override.
 
 ```bash
 docker compose -f compose.yaml -f compose.external-data.yaml up -d
@@ -39,7 +39,7 @@ The example uses `dragonkue/bge-reranker-v2-m3-ko` with a pinned revision, F16, 
 
 ## Manual index jobs
 
-Run the following from `krx-rule-mcp/`. For the checked-in index, use the producer's [pinned corpus](https://github.com/chromato99/krx-rule-markdown/tree/4f3a111f7184737f6e959b50af62f9cc87db412f). To collect newer rules, follow the producer's commands for sync, conversion, cleanup and release validation. [Corpus generation](https://github.com/chromato99/krx-rule-markdown#corpus-생성)
+Run the following from `krx-rule-mcp/`. For the checked-in index, use the producer's [pinned corpus](https://github.com/chromato99/krx-rule-markdown/tree/5a911231bcfa07123521031777911a5b70771124). To collect newer rules, follow the producer's commands for sync, conversion, cleanup and release validation. [Corpus generation](https://github.com/chromato99/krx-rule-markdown#corpus-생성)
 
 ```bash
 export KRX_RULE_DATA_DIR=../krx-rule-markdown/data
@@ -84,7 +84,7 @@ docker compose run --rm --no-deps krx-rule-mcp --print-release-generation
 
 Set `RULE_MCP_EXPECTED_RELEASE_GENERATION` to the printed `release_generation` and recreate the service. `/healthz` checks liveness. `/readyz` returns 503 for a generation mismatch or failed required-backend canary. Find release identity and backend metrics on the internal `/metrics` endpoint.
 
-When updating bundled data, commit `index/current` and its generation together. In the Dockerfile, update `CORPUS_REVISION` and `CORPUS_ARCHIVE_SHA256` with the matching producer commit and its archive checksum. The build verifies the archive and the complete index before packaging the selected generation. CI tests the bundled image, and the publish workflow builds amd64/arm64 images for `v*` tags or manual dispatch. [Dockerfile](../deploy/docker/Dockerfile) · [CI](../.github/workflows/ci.yml) · [Image publication](../.github/workflows/publish-image.yml)
+When updating the default bundle, update `index/current`, its generation and the Dockerfile's `CORPUS_REVISION` and `CORPUS_ARCHIVE_SHA256` together. The build verifies the archive and complete index. Before publishing, the workflow compares the image’s corpus release hash with the producer’s `main` manifest. This check applies only to the image being published. Running servers do not poll KRX; restart with the new image or your chosen corpus/index pair. [Dockerfile](../deploy/docker/Dockerfile) · [CI](../.github/workflows/ci.yml) · [Image publication](../.github/workflows/publish-image.yml)
 
 ## Kubernetes
 

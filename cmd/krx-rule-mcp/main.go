@@ -218,6 +218,10 @@ func main() {
 		logger.Error("load repository failed", "error", err)
 		os.Exit(1)
 	}
+	if err := validateServingCorpus(repo); err != nil {
+		logger.Error("cannot serve corpus", "error", err)
+		os.Exit(1)
+	}
 	logger.Info("repository loaded", "documents", len(repo.Documents), "attachments", len(repo.Attachments), "index_generation", repo.GenerationID)
 
 	lexicon, lexiconDigest, err := searchindex.LoadDomainLexiconWithDigest(*lexiconPath)

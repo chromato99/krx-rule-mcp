@@ -302,15 +302,12 @@ func loadSourceProvenance(root, bundle string, doc *model.Document) error {
 	if err != nil {
 		return fmt.Errorf("read source_request_path: %w", err)
 	}
-	requestDescriptor, err := decodeSourceRequestDescriptor(requestJSON)
+	requestDescriptor, err := decodeSourceRequestDescriptor(requestJSON, doc)
 	if err != nil {
 		return fmt.Errorf("invalid source request descriptor: %w", err)
 	}
 	if requestDescriptor.SourceContentHash != declaredHash {
 		return fmt.Errorf("request source_content_hash %q does not match document source_content_hash %q", requestDescriptor.SourceContentHash, declaredHash)
-	}
-	if err := validateSourceRequestForDocument(requestDescriptor, doc.DocumentType); err != nil {
-		return err
 	}
 	doc.SourceContentHash = declaredHash
 	doc.SourceContentPath = contentPath
@@ -345,49 +342,62 @@ func readFileBounded(path string, maxBytes int64) ([]byte, error) {
 	return data, nil
 }
 
-func decodeSourceRequestDescriptor(data []byte) (model.SourceRequestDescriptor, error) {
+func decodeSourceRequestFields(data []byte) (map[string]string, error) {
 	if !utf8.Valid(data) {
-		return model.SourceRequestDescriptor{}, fmt.Errorf("request JSON is not valid UTF-8")
+		return nil, fmt.Errorf("request JSON is not valid UTF-8")
 	}
 	if err := validateStrictSourceRequestJSON(data); err != nil {
-		return model.SourceRequestDescriptor{}, err
+		return nil, err
 	}
 	var raw map[string]json.RawMessage
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	if err := decoder.Decode(&raw); err != nil {
-		return model.SourceRequestDescriptor{}, err
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
 	}
 	if raw == nil {
-		return model.SourceRequestDescriptor{}, fmt.Errorf("request descriptor must be a JSON object")
+		return nil, fmt.Errorf("request descriptor must be a JSON object")
 	}
 	allowed := map[string]struct{}{
-		"endpoint":            {},
-		"bookid":              {},
-		"noformyn":            {},
-		"statehistoryid":      {},
-		"BBSID":               {},
-		"Menuid":              {},
-		"source_content_hash": {},
+		"endpoint":              {},
+		"bookid":                {},
+		"noformyn":              {},
+		"statehistoryid":        {},
+		"listed_statehistoryid": {},
+		"catalog_promuldt":      {},
+		"catalog_startdt":       {},
+		"detail_date_header":    {},
+		"oldyn":                 {},
+		"BBSID":                 {},
+		"Menuid":                {},
+		"source_content_hash":   {},
 	}
 	values := make(map[string]string, len(raw))
 	for key, encoded := range raw {
 		if _, ok := allowed[key]; !ok {
-			return model.SourceRequestDescriptor{}, fmt.Errorf("unknown field %q", key)
+			return nil, fmt.Errorf("unknown field %q", key)
 		}
-		var value string
-		if err := json.Unmarshal(encoded, &value); err != nil {
-			return model.SourceRequestDescriptor{}, fmt.Errorf("field %q must be a string", key)
+		var text *string // A JSON null must not decode as an empty string.
+		if err := json.Unmarshal(encoded, &text); err != nil || text == nil {
+			return nil, fmt.Errorf("field %q must be a string", key)
 		}
-		value = strings.TrimSpace(value)
-		if len(value) > 4096 || strings.ContainsAny(value, "\x00\r\n") {
-			return model.SourceRequestDescriptor{}, fmt.Errorf("field %q contains an invalid value", key)
+		value := strings.TrimSpace(*text)
+		if utf8.RuneCountInString(value) > 4096 || strings.ContainsAny(value, "\x00\r\n") {
+			return nil, fmt.Errorf("field %q contains an invalid value", key)
 		}
 		values[key] = value
+	}
+	return values, nil
+}
+
+func decodeSourceRequestDescriptor(data []byte, doc *model.Document) (model.SourceRequestDescriptor, error) {
+	values, err := decodeSourceRequestFields(data)
+	if err != nil {
+		return model.SourceRequestDescriptor{}, err
 	}
 	descriptor := model.SourceRequestDescriptor{
 		Endpoint:          values["endpoint"],
 		BookID:            values["bookid"],
 		NoFormYN:          values["noformyn"],
+		OldYN:             values["oldyn"],
 		StateHistoryID:    values["statehistoryid"],
 		BBSID:             values["BBSID"],
 		MenuID:            values["Menuid"],
@@ -401,23 +411,33 @@ func decodeSourceRequestDescriptor(data []byte) (model.SourceRequestDescriptor, 
 		return model.SourceRequestDescriptor{}, err
 	}
 	descriptor.SourceContentHash = validatedHash
-	return descriptor, nil
-}
-
-func validateSourceRequestForDocument(descriptor model.SourceRequestDescriptor, documentType model.DocumentType) error {
+	listed, hasListed := values["listed_statehistoryid"]
+	_, hasSelector := values["oldyn"]
 	switch descriptor.Endpoint {
 	case "/out/regulation/regulationViewPop.do":
-		if documentType != model.DocumentTypeRule || descriptor.BookID == "" || descriptor.NoFormYN == "" || descriptor.BBSID != "" || descriptor.MenuID != "" {
-			return fmt.Errorf("rule source request requires bookid, noformyn, and rule document type")
+		if doc.DocumentType != model.DocumentTypeRule || descriptor.BookID == "" || descriptor.NoFormYN == "" || descriptor.BBSID != "" || descriptor.MenuID != "" {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("rule source request requires bookid, noformyn, and rule document type")
+		}
+		if descriptor.BookID != doc.ID {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("rule bookid %q does not match document id %q", descriptor.BookID, doc.ID)
+		}
+		if listed == "" || listed != descriptor.StateHistoryID {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("rule listing and response revision must match for book %q", doc.ID)
+		}
+		if hasSelector && descriptor.OldYN != "N" {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("unexpected scheduled rule view selector %q", descriptor.OldYN)
 		}
 	case "/out/pds/pdsViewPop.do":
-		if documentType != model.DocumentTypeNotice || descriptor.BBSID == "" || descriptor.MenuID == "" || descriptor.BookID != "" || descriptor.NoFormYN != "" || descriptor.StateHistoryID != "" {
-			return fmt.Errorf("notice source request requires BBSID, Menuid, and notice document type")
+		if hasListed || hasSelector {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("rule edition metadata requires a rule endpoint")
+		}
+		if doc.DocumentType != model.DocumentTypeNotice || descriptor.BBSID == "" || descriptor.MenuID == "" || descriptor.BookID != "" || descriptor.NoFormYN != "" || descriptor.StateHistoryID != "" {
+			return model.SourceRequestDescriptor{}, fmt.Errorf("notice source request requires BBSID, Menuid, and notice document type")
 		}
 	default:
-		return fmt.Errorf("unsupported source request endpoint %q", descriptor.Endpoint)
+		return model.SourceRequestDescriptor{}, fmt.Errorf("unsupported source request endpoint %q", descriptor.Endpoint)
 	}
-	return nil
+	return descriptor, nil
 }
 
 func validateStrictSourceRequestJSON(data []byte) error {

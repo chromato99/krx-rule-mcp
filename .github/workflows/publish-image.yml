@@ -29,12 +29,24 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      - name: Log in to GHCR
-        uses: docker/login-action@v3
+      - name: Build native image for offline corpus and index validation
+        uses: docker/build-push-action@v6
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          context: .
+          file: deploy/docker/Dockerfile
+          target: server
+          platforms: linux/amd64
+          load: true
+          tags: krx-rule-mcp:release-check
+          cache-from: type=gha
+
+      - name: Read the corpus release from the validated bundle
+        run: |
+          set -euo pipefail
+          docker run --rm --read-only --network none \
+            -e KRX_VECTOR_SEARCH_ENABLED=true -e KRX_VECTOR_SEARCH_POLICY=required \
+            krx-rule-mcp:release-check --print-release-generation \
+            > "$RUNNER_TEMP/release-descriptor.json"
 
       - name: Generate image metadata
         id: meta
@@ -48,6 +60,35 @@ jobs:
           labels: |
             org.opencontainers.image.title=KRX Rule MCP
             org.opencontainers.image.description=Stateless MCP server for KRX rule search
+
+      - name: Require the current krx-rule-markdown main corpus release
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+            -H 'Accept: application/vnd.github.raw+json' -H 'Cache-Control: no-cache' \
+            'https://api.github.com/repos/chromato99/krx-rule-markdown/contents/data/manifest.json?ref=main' \
+            -o "$RUNNER_TEMP/producer-manifest.json"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import json, re, sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          local = json.loads((root / 'release-descriptor.json').read_bytes())['descriptor']['corpus_release_hash']
+          main = json.loads((root / 'producer-manifest.json').read_bytes())['release_hash']
+          for source, value in [('validated index', local), ('producer main', main)]:
+              if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{64}', value):
+                  sys.exit(f'Refusing to publish: invalid corpus release hash from {source}')
+          if local != main:
+              sys.exit(f'Refusing to publish: validated index corpus release {local} differs from producer main {main}')
+          print(f'Validated index matches producer main corpus release {main}')
+          PY
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build and publish amd64/arm64 image
         id: build

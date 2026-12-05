@@ -98,6 +98,7 @@ type SourceRequestDescriptor struct {
 	Endpoint          string `json:"endpoint"`
 	BookID            string `json:"bookid,omitempty"`
 	NoFormYN          string `json:"noformyn,omitempty"`
+	OldYN             string `json:"oldyn,omitempty"`
 	StateHistoryID    string `json:"statehistoryid,omitempty"`
 	BBSID             string `json:"BBSID,omitempty"`
 	MenuID            string `json:"Menuid,omitempty"`

@@ -127,9 +127,18 @@ func TestLoadRejectsEmptyBodyWithoutCompleteAttachmentFallbackContract(t *testin
 	}
 }
 
+func marshalSourceRequest(t *testing.T, fields any) []byte {
+	t.Helper()
+	data, err := json.Marshal(fields)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
 func TestLoadValidatesAndPopulatesSanitizedSourceProvenance(t *testing.T) {
 	root := t.TempDir()
-	doc := contractDocument("source", "Source Rule")
+	doc := contractDocument("12345", "Source Rule")
 	doc.SchemaVersion = IndexSourceSchemaVersion
 	source := "<html><body>official rule content</body></html>\n"
 	sourceHash := model.HashText(source)
@@ -138,17 +147,15 @@ func TestLoadValidatesAndPopulatesSanitizedSourceProvenance(t *testing.T) {
 	doc.SourceContentPath = contentPath
 	doc.SourceRequestPath = requestPath
 	writeFile(t, filepath.Join(root, contentPath), source)
-	requestJSON, err := json.Marshal(map[string]string{
-		"endpoint":            "/out/regulation/regulationViewPop.do",
-		"bookid":              "12345",
-		"noformyn":            "N",
-		"statehistoryid":      "67890",
-		"source_content_hash": sourceHash,
-	})
-	if err != nil {
-		t.Fatal(err)
+	fields := map[string]string{
+		"endpoint":              "/out/regulation/regulationViewPop.do",
+		"bookid":                "12345",
+		"noformyn":              "N",
+		"statehistoryid":        "67890",
+		"listed_statehistoryid": "67890",
+		"source_content_hash":   sourceHash,
 	}
-	writeFile(t, filepath.Join(root, requestPath), string(requestJSON))
+	writeFile(t, filepath.Join(root, requestPath), string(marshalSourceRequest(t, fields)))
 	writeContractMarkdown(t, root, doc)
 
 	loaded, err := Load(root)
@@ -168,6 +175,131 @@ func TestLoadValidatesAndPopulatesSanitizedSourceProvenance(t *testing.T) {
 	}
 	if strings.Contains(string(encoded), "source_request\"") || strings.Contains(string(encoded), "statehistoryid") {
 		t.Fatalf("runtime source request leaked through internal document JSON: %s", encoded)
+	}
+	t.Run("reject mismatched edition on disk", func(t *testing.T) {
+		fields["listed_statehistoryid"] = "67891"
+		writeFile(t, filepath.Join(root, requestPath), string(marshalSourceRequest(t, fields)))
+		if _, err := Load(root); err == nil || !strings.Contains(err.Error(), `rule listing and response revision must match for book "12345"`) {
+			t.Fatalf("expected a mismatched edition, got %v", err)
+		}
+	})
+}
+
+func TestRuleSourceRequestEdition(t *testing.T) {
+	const (
+		revisionErr = `rule listing and response revision must match for book "123"`
+		bookErr     = `rule bookid "999" does not match document id "123"`
+	)
+	for _, tc := range []struct {
+		name    string
+		fields  map[string]string
+		wantErr string
+	}{
+		{"default view", map[string]string{"listed_statehistoryid": "456"}, ""},
+		{"legacy response only", nil, revisionErr},
+		{"no edition evidence", map[string]string{"statehistoryid": ""}, revisionErr},
+		{"date without edition pair", map[string]string{"catalog_startdt": "9999-12-31"}, revisionErr},
+		{"different book without edition pair", map[string]string{"bookid": "999", "catalog_startdt": "9999-12-31"}, bookErr},
+		{"scheduled view", map[string]string{"listed_statehistoryid": "456", "oldyn": "N"}, ""},
+		{"date observations", map[string]string{"listed_statehistoryid": "456", "catalog_promuldt": "2026-12-02", "catalog_startdt": "9999-12-31", "detail_date_header": "[일부개정 2026. 12. 2 규정 제2522호 <시행일 : 시행예정>]"}, ""},
+		{"notice board ID on rule", map[string]string{"listed_statehistoryid": "456", "BBSID": "1"}, "rule source request requires bookid, noformyn, and rule document type"},
+		{"wrong book", map[string]string{"listed_statehistoryid": "456", "bookid": "999"}, bookErr},
+		{"wrong edition", map[string]string{"listed_statehistoryid": "455"}, revisionErr},
+		{"missing observed edition", map[string]string{"listed_statehistoryid": "456", "statehistoryid": ""}, revisionErr},
+		{"empty listed edition", map[string]string{"listed_statehistoryid": ""}, revisionErr},
+		{"selector without listed edition", map[string]string{"oldyn": "N"}, revisionErr},
+		{"invalid selector", map[string]string{"listed_statehistoryid": "456", "oldyn": "Y"}, `unexpected scheduled rule view selector "Y"`},
+		{"empty selector", map[string]string{"listed_statehistoryid": "456", "oldyn": ""}, `unexpected scheduled rule view selector ""`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := map[string]string{"endpoint": "/out/regulation/regulationViewPop.do", "bookid": "123", "noformyn": "N", "statehistoryid": "456", "source_content_hash": model.HashText("official")}
+			for k, v := range tc.fields {
+				fields[k] = v
+			}
+			request, err := decodeSourceRequestDescriptor(marshalSourceRequest(t, fields), &model.Document{ID: "123", DocumentType: model.DocumentTypeRule})
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("got %v, want %q", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil || request.OldYN != tc.fields["oldyn"] {
+				t.Fatalf("replay selector = %q, want %q; err = %v", request.OldYN, tc.fields["oldyn"], err)
+			}
+		})
+	}
+}
+
+func TestNoticeSourceRequest(t *testing.T) {
+	const editionErr = "rule edition metadata requires a rule endpoint"
+	const noticeErr = "notice source request requires BBSID, Menuid, and notice document type"
+	for _, tc := range []struct {
+		name, field, value string
+		docType            model.DocumentType
+		wantErr            string
+	}{
+		{"notice", "", "", model.DocumentTypeNotice, ""},
+		{"empty listed edition", "listed_statehistoryid", "", model.DocumentTypeNotice, editionErr},
+		{"empty selector", "oldyn", "", model.DocumentTypeNotice, editionErr},
+		{"rule revision on notice", "statehistoryid", "456", model.DocumentTypeNotice, noticeErr},
+		{"rule using a notice endpoint", "", "", model.DocumentTypeRule, noticeErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := map[string]string{"endpoint": "/out/pds/pdsViewPop.do", "BBSID": "1", "Menuid": "2", "source_content_hash": model.HashText("official")}
+			if tc.field != "" {
+				fields[tc.field] = tc.value
+			}
+			request, err := decodeSourceRequestDescriptor(marshalSourceRequest(t, fields), &model.Document{ID: "1", DocumentType: tc.docType})
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("got %v, want %q", err, tc.wantErr)
+				}
+			} else if err != nil || request.BBSID != "1" || request.MenuID != "2" {
+				t.Fatalf("notice descriptor = %#v, err = %v", request, err)
+			}
+		})
+	}
+}
+
+func TestDecodeSourceRequestFields(t *testing.T) {
+	const typeErr = `field "catalog_startdt" must be a string`
+	const headerErr = `field "detail_date_header" contains an invalid value`
+	mixed := strings.Repeat("가A😀e\u0301", 819) + "끝"
+	for _, tc := range []struct {
+		name, field string
+		value       any
+		wantErr     string
+	}{
+		{"omitted observation", "", nil, ""},
+		{"empty observation", "catalog_startdt", "", ""},
+		{"date observation", "catalog_startdt", "9999-12-31", ""},
+		{"literal null string", "catalog_startdt", "null", ""},
+		{"null observation", "catalog_startdt", nil, typeErr},
+		{"null required field", "bookid", nil, `field "bookid" must be a string`},
+		{"number", "catalog_startdt", 0, typeErr},
+		{"boolean", "catalog_startdt", false, typeErr},
+		{"array", "catalog_startdt", []string{}, typeErr},
+		{"object", "catalog_startdt", map[string]string{}, typeErr},
+		{"unsafe date observation", "detail_date_header", "bad\nheader", headerErr},
+		{"4096 mixed code points", "detail_date_header", mixed, ""},
+		{"4097 mixed code points", "detail_date_header", mixed + "남", headerErr},
+		{"4096 ASCII", "detail_date_header", strings.Repeat("A", 4096), ""},
+		{"4097 ASCII", "detail_date_header", strings.Repeat("A", 4097), headerErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fields := map[string]any{}
+			if tc.field != "" {
+				fields[tc.field] = tc.value
+			}
+			got, err := decodeSourceRequestFields(marshalSourceRequest(t, fields))
+			if tc.wantErr != "" {
+				if err == nil || err.Error() != tc.wantErr {
+					t.Fatalf("got %v, want %q", err, tc.wantErr)
+				}
+			} else if err != nil || len(got) != len(fields) || (tc.field != "" && got[tc.field] != tc.value) {
+				t.Fatalf("decoded fields = %#v, err = %v", got, err)
+			}
+		})
 	}
 }
 

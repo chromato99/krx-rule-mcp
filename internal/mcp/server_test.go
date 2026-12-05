@@ -1050,6 +1050,7 @@ func TestGetAttachmentReturnsOfficialSourceDescriptorWithoutLocalPath(t *testing
 			BookID:            "12345",
 			NoFormYN:          "N",
 			StateHistoryID:    "67890",
+			OldYN:             "N",
 			SourceContentHash: sourceHash,
 		},
 		DocumentType: model.DocumentTypeRule,
@@ -1073,7 +1074,7 @@ func TestGetAttachmentReturnsOfficialSourceDescriptorWithoutLocalPath(t *testing
 	if official == nil || official.SourcePageURL != "https://rule.krx.co.kr/out/index.do" || official.Method != "POST" || official.Endpoint != doc.SourceURL || official.SourceContentHash != sourceHash {
 		t.Fatalf("invalid official source descriptor: %#v", official)
 	}
-	if len(official.Parameters) != 3 || official.Parameters["bookid"] != "12345" || official.Parameters["noformyn"] != "N" || official.Parameters["statehistoryid"] != "67890" {
+	if len(official.Parameters) != 4 || official.Parameters["bookid"] != "12345" || official.Parameters["noformyn"] != "N" || official.Parameters["statehistoryid"] != "67890" || official.Parameters["oldyn"] != "N" {
 		t.Fatalf("invalid sanitized official source parameters: %#v", official.Parameters)
 	}
 	_, ruleOut, err := service.getRule(context.Background(), &mcpsdk.CallToolRequest{}, GetRuleInput{ID: doc.ID})

@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "fixture_version": "rag-v2-corpus-20261028",
+  "fixture_version": "rag-v2-corpus-20261204",
   "name": "KRX Rule MCP versioned RAG evaluation golden set",
   "source": {
     "url": "https://gist.githubusercontent.com/chromato99/83b3d788faaacba879210438c46044bc/raw/8cd3ddd0bd363e6315cd725cad4da08f4eaed292/krx-rule-mcp-rag-evaluation-queries-2026-07-28.json",
@@ -53,12 +53,12 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           },
           {
-            "document_id": "210228709",
-            "attachment_id": "210228709-210217359-hwp"
+            "document_id": "330027786",
+            "attachment_id": "330027786-210217359-hwp"
           }
         ]
       }
@@ -347,7 +347,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           },
           {
@@ -395,7 +395,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           },
           {
@@ -508,7 +508,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709"
+            "document_id": "330027786"
           },
           {
             "document_id": "210199976"
@@ -564,7 +564,7 @@
     },
     {
       "id": "english-listing",
-      "group": "unavailable-source",
+      "group": "english",
       "split": "regression",
       "input": {
         "query": "preliminary listing review prior consultation",
@@ -573,10 +573,15 @@
         "limit": 5
       },
       "expectation": {
-        "evidence_status": "insufficient",
-        "claim_relation": "not_applicable",
+        "evidence_status": "supported",
+        "claim_relation": "supports",
         "target_policy": "any",
-        "targets": []
+        "targets": [
+          {
+            "document_id": "330014540-en",
+            "article_id": "§20"
+          }
+        ]
       }
     },
     {
@@ -916,7 +921,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709"
+            "document_id": "330027786"
           },
           {
             "document_id": "210199976"
@@ -1293,12 +1298,12 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           },
           {
-            "document_id": "210228709",
-            "attachment_id": "210228709-210217359-hwp"
+            "document_id": "330027786",
+            "attachment_id": "330027786-210217359-hwp"
           }
         ]
       }
@@ -1587,7 +1592,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           },
           {
@@ -1635,7 +1640,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           },
           {
@@ -1744,7 +1749,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709"
+            "document_id": "330027786"
           },
           {
             "document_id": "210199976"
@@ -1800,7 +1805,7 @@
     },
     {
       "id": "english-listing-variant",
-      "group": "unavailable-source",
+      "group": "english-variant",
       "split": "development",
       "input": {
         "query": "must an issuer consult before preliminary listing review",
@@ -1809,10 +1814,15 @@
         "limit": 5
       },
       "expectation": {
-        "evidence_status": "insufficient",
-        "claim_relation": "not_applicable",
+        "evidence_status": "supported",
+        "claim_relation": "supports",
         "target_policy": "any",
-        "targets": []
+        "targets": [
+          {
+            "document_id": "330014540-en",
+            "article_id": "§20"
+          }
+        ]
       }
     },
     {
@@ -2141,7 +2151,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210228709"
+            "document_id": "330027786"
           },
           {
             "document_id": "210199976"
@@ -2835,7 +2845,7 @@
     },
     {
       "id": "filter-limit-effective-boundary",
-      "group": "filter-boundary",
+      "group": "unavailable-source",
       "split": "development",
       "input": {
         "query": "실시간 가격제한의 가격변동폭 별표 25",
@@ -2846,19 +2856,10 @@
         "effective_to": "2026-07-06"
       },
       "expectation": {
-        "evidence_status": "supported",
-        "claim_relation": "supports",
+        "evidence_status": "insufficient",
+        "claim_relation": "not_applicable",
         "target_policy": "any",
-        "targets": [
-          {
-            "document_id": "210228709",
-            "article_id": "제60조의4"
-          },
-          {
-            "document_id": "210228709",
-            "attachment_id": "210228709-210217359-hwp"
-          }
-        ]
+        "targets": []
       }
     },
     {
@@ -2966,7 +2967,7 @@
             "article_id": "제70조의2"
           },
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           }
         ]
@@ -3689,7 +3690,7 @@
             "article_id": "제70조의2"
           },
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           }
         ]
@@ -3965,7 +3966,7 @@
     },
     {
       "id": "audit-c-english-listing-coordination",
-      "group": "unavailable-source",
+      "group": "final-unseen-english",
       "split": "development",
       "input": {
         "query": "Is prior coordination with the exchange needed before filing for listing review?",
@@ -3974,10 +3975,15 @@
         "limit": 5
       },
       "expectation": {
-        "evidence_status": "insufficient",
-        "claim_relation": "not_applicable",
+        "evidence_status": "supported",
+        "claim_relation": "supports",
         "target_policy": "any",
-        "targets": []
+        "targets": [
+          {
+            "document_id": "330014540-en",
+            "article_id": "§20"
+          }
+        ]
       }
     },
     {
@@ -4277,7 +4283,7 @@
             "article_id": "제70조의2"
           },
           {
-            "document_id": "210228709",
+            "document_id": "330027786",
             "article_id": "제60조의4"
           }
         ]
@@ -4431,7 +4437,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210188671",
+            "document_id": "330022486",
             "article_id": "제6조",
             "evidence": {
               "must_contain_all": [
@@ -4459,7 +4465,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210188671",
+            "document_id": "330022486",
             "article_id": "제62조",
             "evidence": {
               "must_contain_all": [
@@ -4731,7 +4737,7 @@
     },
     {
       "id": "english-holdout-kosdaq-lp-deadline",
-      "group": "unavailable-source",
+      "group": "english-holdout-new",
       "split": "validation",
       "input": {
         "query": "How quickly must a KOSDAQ liquidity provider quote after the spread exceeds its limit?",
@@ -4740,10 +4746,21 @@
         "limit": 5
       },
       "expectation": {
-        "evidence_status": "insufficient",
-        "claim_relation": "not_applicable",
+        "evidence_status": "supported",
+        "claim_relation": "supports",
         "target_policy": "any",
-        "targets": []
+        "targets": [
+          {
+            "document_id": "210228704-en",
+            "article_id": "§12-4",
+            "evidence": {
+              "must_contain_all": [
+                "five (5) minutes",
+                "quotation spread ratio"
+              ]
+            }
+          }
+        ]
       }
     },
     {
@@ -4874,7 +4891,7 @@
         "target_policy": "any",
         "targets": [
           {
-            "document_id": "210185757-en",
+            "document_id": "330029717-en",
             "article_id": "§28",
             "evidence": {
               "must_contain_all": [

@@ -26,110 +26,39 @@ jobs:
       - name: Go vet
         run: go vet ./...
 
-      - name: Indexer and server smoke test
+      - name: Build, check and serve an external corpus over stdio and HTTP
+        shell: bash
         run: |
-          set -eu
-          export KRX_RULE_DATA_DIR="$RUNNER_TEMP/krx-rule-data"
+          set -euo pipefail
+          export KRX_RULE_DATA_DIR="$GITHUB_WORKSPACE/cmd/krx-rule-mcp/testdata/candidate-corpus"
           export KRX_RULE_INDEX_DIR="$RUNNER_TEMP/krx-rule-index"
-          export RULE_MCP_AUTH_CONFIG_DIR="$RUNNER_TEMP/krx-rule-auth"
-          mkdir -p "$KRX_RULE_DATA_DIR/ko/rules/sample-rule"
-          mkdir -p "$KRX_RULE_INDEX_DIR"
-          mkdir -p "$RULE_MCP_AUTH_CONFIG_DIR"
-          cat > "$KRX_RULE_DATA_DIR/ko/rules/sample-rule/index.md" <<'EOF'
-          ---
-          schema_version: 2
-          id: "sample-rule"
-          title: "샘플 상장규정"
-          source_url: "https://example.test/rule"
-          collected_at: "2026-06-22T00:00:00Z"
-          content_hash: "9380652c2a1c063c876a20c63fb99119320b709b07d82a7321e574bd42d25b3d"
-          body_hash: "f389bc5be819e933fa9cd354992cb6a8271f98c5f8cf7aacd64bd1b1ea7e24e5"
-          document_type: "rule"
-          language: "ko"
-          conversion_status: "converted"
-          searchable: true
-          ---
+          go run ./cmd/krx-rule-index
+          go run ./cmd/krx-rule-index --check
+          server="$RUNNER_TEMP/krx-rule-mcp"
+          go build -o "$server" ./cmd/krx-rule-mcp
 
-          # 제1조
-
-          신규상장 심사와 공시 의무에 관한 샘플 규정입니다.
-          EOF
-          cat > "$KRX_RULE_DATA_DIR/manifest.json" <<'EOF'
-          {
-            "schema_version": 2,
-            "version": "ci",
-            "generated_at": "2026-06-22T00:00:00Z",
-            "source": "ci-smoke",
-            "documents": [
-              {
-                "schema_version": 2,
-                "id": "sample-rule",
-                "title": "샘플 상장규정",
-                "source_url": "https://example.test/rule",
-                "collected_at": "2026-06-22T00:00:00Z",
-                "content_hash": "9380652c2a1c063c876a20c63fb99119320b709b07d82a7321e574bd42d25b3d",
-                "body_hash": "f389bc5be819e933fa9cd354992cb6a8271f98c5f8cf7aacd64bd1b1ea7e24e5",
-                "document_type": "rule",
-                "language": "ko",
-                "conversion_status": "converted",
-                "searchable": true,
-                "path": "ko/rules/sample-rule/index.md"
-              }
-            ],
-            "attachment_log": [],
-            "index_source_hash": "b816c72c6e68c5e60f416c4e6aa71cd0172780ad4610b43c879c2d6a4587c208",
-            "release_profile": {
-              "version": 1,
-              "default": "strict",
-              "allowed_failure_ids": []
-            },
-            "release_hash": "674d7f47b98101626064e812202887b517f938997b8d7f4280d8a581daf990ac"
+          request='{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"krx-rule://rules/integration-rule"}}'
+          check_rule() {
+            jq -es 'length == 1 and (.[0] | .id == 2 and (.result.contents[0].text | contains("증거금을 납부")))'
           }
-          EOF
-          cat > "$RULE_MCP_AUTH_CONFIG_DIR/bearer-tokens.yaml" <<'EOF'
-          version: 1
-          tokens:
-            - id: ci
-              sha256: 948b8c2427cd29047839b8e4a27a08763f8befbafa86be5cce8e46217d75e58a
-              enabled: true
-          EOF
-          go run ./cmd/krx-rule-index \
-            --data-dir "$KRX_RULE_DATA_DIR" \
-            --index-dir "$KRX_RULE_INDEX_DIR"
-          go run ./cmd/krx-rule-index \
-            --data-dir "$KRX_RULE_DATA_DIR" \
-            --index-dir "$KRX_RULE_INDEX_DIR" \
-            --check
-          timeout 30s go run ./cmd/krx-rule-mcp \
-            --mode http \
-            --addr 127.0.0.1:18080 \
-            --auth-mode required \
-            --bearer-token-file "$RULE_MCP_AUTH_CONFIG_DIR/bearer-tokens.yaml" \
-            --data-dir "$KRX_RULE_DATA_DIR" \
-            --index-dir "$KRX_RULE_INDEX_DIR" &
+          coproc MCP { exec timeout 30s "$server" --mode stdio; }
+          stdio_pid=$MCP_PID input=${MCP[1]}
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' >&"$input"
+          IFS= read -r reply <&"${MCP[0]}"
+          jq -e '.id == 1 and .result.serverInfo.name == "krx-rule-mcp"' <<<"$reply"
+          printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$request" >&"$input"
+          IFS= read -r reply <&"${MCP[0]}"
+          check_rule <<<"$reply"
+          exec {input}>&-
+          wait "$stdio_pid"
+
+          addr=127.0.0.1:18080
+          "$server" --mode http --addr "$addr" --auth-mode disabled &
           pid=$!
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:18080/healthz &&
-              curl -fsS http://127.0.0.1:18080/readyz &&
-              curl -fsS -o /dev/null \
-                -H "Authorization: Bearer ci-token" \
-                -H "Content-Type: application/json" \
-                -H "Accept: application/json, text/event-stream" \
-                --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
-                http://127.0.0.1:18080/mcp &&
-              [ "$(curl -sS -o /dev/null -w '%{http_code}' \
-                -H "Content-Type: application/json" \
-                --data '{"jsonrpc":"2.0","id":2,"method":"initialize","params":{}}' \
-                http://127.0.0.1:18080/mcp)" = "401" ]; then
-              kill "$pid"
-              wait "$pid" || true
-              exit 0
-            fi
-            sleep 0.5
-          done
-          kill "$pid" || true
-          wait "$pid" || true
-          exit 1
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          curl -fsS --retry-connrefused --retry 10 --retry-delay 1 --max-time 5 "http://$addr/readyz" >/dev/null
+          curl -fsS --max-time 10 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -H 'MCP-Protocol-Version: 2025-11-25' --data "$request" "http://$addr/mcp" | check_rule
 
       - name: Docker Compose config
         env:
@@ -153,17 +82,27 @@ jobs:
             -e KRX_VECTOR_SEARCH_ENABLED=true -e KRX_VECTOR_SEARCH_POLICY=required \
             krx-rule-mcp:ci --print-release-generation
 
-      - name: Bundled corpus MCP search and context smoke test
+      - name: Authenticated bundled corpus MCP search and context smoke test
         run: |
           set -eu
-          docker run --detach --rm --name krx-rule-bundled-smoke --read-only \
-            -p 127.0.0.1:18083:8080 -e RULE_MCP_AUTH_MODE=disabled krx-rule-mcp:ci
-          trap 'docker logs krx-rule-bundled-smoke; docker stop krx-rule-bundled-smoke' EXIT
+          token=$(openssl rand -hex 32)
+          digest=$(printf '%s' "$token" | sha256sum | cut -d ' ' -f1)
+          registry="$RUNNER_TEMP/bearer-tokens.yaml"
+          printf 'version: 1\ntokens:\n  - id: ci\n    sha256: %s\n    enabled: true\n' "$digest" > "$registry"
+          chmod 0444 "$registry"  # Only the digest is mounted; the nonroot server must be able to read it.
+          cid=$(docker run --detach --read-only -p 127.0.0.1::8080 \
+            -e RULE_MCP_AUTH_MODE=required -e RULE_MCP_BEARER_TOKEN_FILE=/run/ci-tokens.yaml \
+            --mount "type=bind,src=$registry,dst=/run/ci-tokens.yaml,readonly" krx-rule-mcp:ci)
+          trap 'docker logs "$cid"; docker rm -f "$cid" >/dev/null' EXIT
+          base="http://$(docker port "$cid" 8080/tcp)"
           for i in $(seq 1 60); do
-            if curl --fail --silent http://127.0.0.1:18083/readyz; then
-              break
-            fi
+            if curl --fail --silent "$base/readyz" >/dev/null; then break; fi
             sleep 1
           done
-          KRX_HTTP_SMOKE_ENDPOINT=http://127.0.0.1:18083/mcp KRX_HTTP_SMOKE_TOKEN=unused \
+          curl --fail --silent "$base/healthz"
+          curl --fail --silent "$base/readyz"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' "$base/mcp")
+          test "$status" = 401
+          KRX_HTTP_SMOKE_ENDPOINT="$base/mcp" KRX_HTTP_SMOKE_TOKEN="$token" \
             go test ./cmd/krx-rule-mcp -run '^TestHTTPMCPManualSmoke$' -count=1

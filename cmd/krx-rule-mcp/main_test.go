@@ -49,6 +49,42 @@ func TestSearchSlots(t *testing.T) {
 	}
 }
 
+func TestServingCorpusPolicy(t *testing.T) {
+	rule := model.Document{ID: "123", Language: model.LanguageKorean, DocumentType: model.DocumentTypeRule,
+		SourceRequest: model.SourceRequestDescriptor{BookID: "123", StateHistoryID: "456"}}
+	for _, tc := range []struct {
+		name   string
+		change func(*model.Document)
+		want   string
+	}{
+		{"valid rule from an operator-selected release", nil, ""},
+		{"Korean rule without collection record", func(d *model.Document) { d.SourceRequest = model.SourceRequestDescriptor{} }, "edition"},
+		{"English PDF has no portal POST record", func(d *model.Document) {
+			d.Language = model.LanguageEnglish
+			d.SourceRequest = model.SourceRequestDescriptor{}
+		}, ""},
+		{"Korean notice is not a rule edition", func(d *model.Document) {
+			d.DocumentType = model.DocumentTypeNotice
+			d.SourceRequest = model.SourceRequestDescriptor{}
+		}, ""},
+		{"refresh failed for document", func(d *model.Document) { d.QualityCodes = []string{"stale_due_to_refresh_failure"} }, "refresh"},
+		{"refresh failed for attachment", func(d *model.Document) {
+			d.Attachments = []model.Attachment{{ID: "att", QualityCodes: []string{"stale_due_to_refresh_failure"}}}
+		}, "refresh"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := rule
+			if tc.change != nil {
+				tc.change(&doc)
+			}
+			err := validateServingCorpus(&searchindex.Repository{CorpusReleaseHash: strings.Repeat("a", 64), Documents: map[string]model.Document{doc.ID: doc}})
+			if (tc.want == "" && err != nil) || (tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want))) {
+				t.Fatalf("validateServingCorpus: got %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
 func TestLoadHTTPAuthConfig(t *testing.T) {
 	tokenFile := filepath.Join(t.TempDir(), "bearer-tokens.yaml")
 	tokenDigest := sha256.Sum256([]byte("test-token"))
