@@ -13,13 +13,16 @@
       "quality_status": "ok",
       "schema_version": 2,
       "searchable": true,
+      "source_content_hash": "bcbdebc77825f120c27adfaa8e5ed0308a34aa3c8e1ef27a6a406e1de904d49a",
+      "source_content_path": "ko/rules/integration-rule/raw/source.html",
+      "source_request_path": "ko/rules/integration-rule/raw/request.json",
       "source_url": "https://example.test/out/regulation/regulationViewPop.do",
       "title": "파생상품시장 업무규정"
     }
   ],
   "generated_at": "2026-07-01T00:00:00Z",
   "index_source_hash": "360b791e8e43d632160dda063cd870a28671dd3c7c62585056377c452b320b1e",
-  "release_hash": "bcb3bb515ec6e28c537b09eb1f9c4877a69f568e3e0251c66847881eea8be51c",
+  "release_hash": "b41587e0a5965485d8ea7d9929b7d33bed2254612a74c0228302fefa76eee97d",
   "release_profile": {
     "allowed_failure_ids": [],
     "default": "strict",

@@ -50,31 +50,25 @@ func TestSearchSlots(t *testing.T) {
 }
 
 func TestServingCorpusPolicy(t *testing.T) {
-	current, _, err := searchindex.ReadCurrentGeneration(filepath.Join("..", "..", "index"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	rule := model.Document{ID: "123", Language: model.LanguageKorean, DocumentType: model.DocumentTypeRule,
 		SourceRequest: model.SourceRequestDescriptor{BookID: "123", StateHistoryID: "456"}}
 	for _, tc := range []struct {
-		name    string
-		release string
-		change  func(*model.Document)
-		want    string
+		name   string
+		change func(*model.Document)
+		want   string
 	}{
-		{"checked-in current release", current.CorpusReleaseHash, nil, ""},
-		{"different release even with matching edition pair", strings.Repeat("0", 64), nil, "approved corpus release"},
-		{"Korean rule without collection record", current.CorpusReleaseHash, func(d *model.Document) { d.SourceRequest = model.SourceRequestDescriptor{} }, "edition"},
-		{"English PDF has no portal POST record", current.CorpusReleaseHash, func(d *model.Document) {
+		{"valid rule from an operator-selected release", nil, ""},
+		{"Korean rule without collection record", func(d *model.Document) { d.SourceRequest = model.SourceRequestDescriptor{} }, "edition"},
+		{"English PDF has no portal POST record", func(d *model.Document) {
 			d.Language = model.LanguageEnglish
 			d.SourceRequest = model.SourceRequestDescriptor{}
 		}, ""},
-		{"Korean notice is not a rule edition", current.CorpusReleaseHash, func(d *model.Document) {
+		{"Korean notice is not a rule edition", func(d *model.Document) {
 			d.DocumentType = model.DocumentTypeNotice
 			d.SourceRequest = model.SourceRequestDescriptor{}
 		}, ""},
-		{"refresh failed for document", current.CorpusReleaseHash, func(d *model.Document) { d.QualityCodes = []string{"stale_due_to_refresh_failure"} }, "refresh"},
-		{"refresh failed for attachment", current.CorpusReleaseHash, func(d *model.Document) {
+		{"refresh failed for document", func(d *model.Document) { d.QualityCodes = []string{"stale_due_to_refresh_failure"} }, "refresh"},
+		{"refresh failed for attachment", func(d *model.Document) {
 			d.Attachments = []model.Attachment{{ID: "att", QualityCodes: []string{"stale_due_to_refresh_failure"}}}
 		}, "refresh"},
 	} {
@@ -83,7 +77,7 @@ func TestServingCorpusPolicy(t *testing.T) {
 			if tc.change != nil {
 				tc.change(&doc)
 			}
-			err := validateServingCorpus(&searchindex.Repository{CorpusReleaseHash: tc.release, Documents: map[string]model.Document{doc.ID: doc}})
+			err := validateServingCorpus(&searchindex.Repository{CorpusReleaseHash: strings.Repeat("a", 64), Documents: map[string]model.Document{doc.ID: doc}})
 			if (tc.want == "" && err != nil) || (tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want))) {
 				t.Fatalf("validateServingCorpus: got %v, want %q", err, tc.want)
 			}

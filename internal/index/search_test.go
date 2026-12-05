@@ -58,6 +58,13 @@ func buildTestEngine(documents []model.Document, attachments map[string]Attachme
 	return BuildWithAttachments(documents, attachments, vectors)
 }
 
+func TestEffectiveDateFilterIncludesExactDay(t *testing.T) {
+	const day = "2026-12-07"
+	if !matchesFilter(model.Document{EffectiveDate: day}, Filter{EffectiveFrom: day, EffectiveTo: day}) {
+		t.Fatalf("rule effective on %s did not match that day's filter", day)
+	}
+}
+
 func TestDateFiltersExcludeUnknownDates(t *testing.T) {
 	doc := model.Document{ID: "pending", PublishedDate: "2026-12-02"}
 	for _, filter := range []Filter{

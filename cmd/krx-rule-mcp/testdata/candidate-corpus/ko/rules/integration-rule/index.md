@@ -3,6 +3,9 @@ schema_version: 2
 id: integration-rule
 title: 파생상품시장 업무규정
 source_url: https://example.test/out/regulation/regulationViewPop.do
+source_content_hash: bcbdebc77825f120c27adfaa8e5ed0308a34aa3c8e1ef27a6a406e1de904d49a
+source_content_path: ko/rules/integration-rule/raw/source.html
+source_request_path: ko/rules/integration-rule/raw/request.json
 collected_at: 2026-07-01T00:00:00Z
 body_hash: d69d64ce2b16c948e5ee9b30209644827a8b5eac7d36035572e10357b2da557d
 conversion_status: converted

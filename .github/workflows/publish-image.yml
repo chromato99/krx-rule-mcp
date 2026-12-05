@@ -40,7 +40,7 @@ jobs:
           tags: krx-rule-mcp:release-check
           cache-from: type=gha
 
-      - name: Read the approved corpus release from the validated bundle
+      - name: Read the corpus release from the validated bundle
         run: |
           set -euo pipefail
           docker run --rm --read-only --network none \

@@ -1,0 +1,8 @@
+{
+  "endpoint": "/out/regulation/regulationViewPop.do",
+  "bookid": "integration-rule",
+  "noformyn": "N",
+  "listed_statehistoryid": "integration-edition-1",
+  "statehistoryid": "integration-edition-1",
+  "source_content_hash": "bcbdebc77825f120c27adfaa8e5ed0308a34aa3c8e1ef27a6a406e1de904d49a"
+}

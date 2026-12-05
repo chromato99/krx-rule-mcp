@@ -371,7 +371,7 @@ func NewServer(service *Service, version string) *mcpsdk.Server {
 	}, &mcpsdk.ServerOptions{
 		Instructions: strings.Join([]string{
 			"Use this server to search and read a collected derivative snapshot of public Korea Exchange rule documents and amendment notices.",
-			"Only the latest approved corpus for this server release is available, not historical editions. Date filters do not reconstruct past rules. A listed edition may be scheduled but not yet effective; an English PDF may lag the Korean text.",
+			"Search covers only the snapshot loaded by this server. Date filters do not reconstruct past rules. A listed edition may be scheduled but not yet effective; an English PDF may lag the Korean text.",
 			"The snapshot is not an authoritative or guaranteed-current legal source: for current, compliance-sensitive, or legal conclusions, cite source_url and verify the effective Korean text on the official KRX legal portal.",
 			"Search results are unverified candidates. The calling LLM is responsible for judging relevance, conditions, exceptions, contradictions, and whether the available evidence supports an answer; this server does not make that decision.",
 			"Read evidence_matches chunk IDs with get_context before answering. If context is truncated or references another provision, continue with get_rule/get_attachment or another search. Keep document, article, attachment, market, date and obligation subject together when citing evidence.",

@@ -26,31 +26,39 @@ jobs:
       - name: Go vet
         run: go vet ./...
 
-      - name: Build and check a candidate index; reject it for serving
+      - name: Build, check and serve an external corpus over stdio and HTTP
+        shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           export KRX_RULE_DATA_DIR="$GITHUB_WORKSPACE/cmd/krx-rule-mcp/testdata/candidate-corpus"
           export KRX_RULE_INDEX_DIR="$RUNNER_TEMP/krx-rule-index"
+          go run ./cmd/krx-rule-index
+          go run ./cmd/krx-rule-index --check
+          server="$RUNNER_TEMP/krx-rule-mcp"
+          go build -o "$server" ./cmd/krx-rule-mcp
 
-          go run ./cmd/krx-rule-index \
-            --data-dir "$KRX_RULE_DATA_DIR" \
-            --index-dir "$KRX_RULE_INDEX_DIR"
-          go run ./cmd/krx-rule-index \
-            --data-dir "$KRX_RULE_DATA_DIR" \
-            --index-dir "$KRX_RULE_INDEX_DIR" \
-            --check
-          go build -o "$RUNNER_TEMP/krx-rule-mcp" ./cmd/krx-rule-mcp
-          for mode in stdio http; do
-            status=0
-            timeout --kill-after=5s 30s "$RUNNER_TEMP/krx-rule-mcp" \
-              --mode "$mode" --addr 127.0.0.1:0 --auth-mode disabled \
-              </dev/null >"$RUNNER_TEMP/candidate-$mode.log" 2>&1 || status=$?
-            if [ "$status" != 1 ]; then
-              echo "$mode: expected immediate startup rejection, got exit $status" >&2
-              exit 1
-            fi
-            grep -F 'approved corpus release' "$RUNNER_TEMP/candidate-$mode.log"
-          done
+          request='{"jsonrpc":"2.0","id":2,"method":"resources/read","params":{"uri":"krx-rule://rules/integration-rule"}}'
+          check_rule() {
+            jq -es 'length == 1 and (.[0] | .id == 2 and (.result.contents[0].text | contains("증거금을 납부")))'
+          }
+          coproc MCP { exec timeout 30s "$server" --mode stdio; }
+          stdio_pid=$MCP_PID input=${MCP[1]}
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}' >&"$input"
+          IFS= read -r reply <&"${MCP[0]}"
+          jq -e '.id == 1 and .result.serverInfo.name == "krx-rule-mcp"' <<<"$reply"
+          printf '%s\n' '{"jsonrpc":"2.0","method":"notifications/initialized"}' "$request" >&"$input"
+          IFS= read -r reply <&"${MCP[0]}"
+          check_rule <<<"$reply"
+          exec {input}>&-
+          wait "$stdio_pid"
+
+          addr=127.0.0.1:18080
+          "$server" --mode http --addr "$addr" --auth-mode disabled &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          curl -fsS --retry-connrefused --retry 10 --retry-delay 1 --max-time 5 "http://$addr/readyz" >/dev/null
+          curl -fsS --max-time 10 -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+            -H 'MCP-Protocol-Version: 2025-11-25' --data "$request" "http://$addr/mcp" | check_rule
 
       - name: Docker Compose config
         env:
